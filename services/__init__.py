@@ -1,3 +1,3 @@
-from .workflow import SupportWorkflowService
+from .workflow import BookingWorkflowService
 
-__all__ = ["SupportWorkflowService"]
+__all__ = ["BookingWorkflowService"]

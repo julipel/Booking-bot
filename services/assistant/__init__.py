@@ -1,3 +1,3 @@
-from .openai_support_assistant import OpenAISupportAssistant
+from .openai_booking_assistant import OpenAIBookingAssistant
 
-__all__ = ["OpenAISupportAssistant"]
+__all__ = ["OpenAIBookingAssistant"]

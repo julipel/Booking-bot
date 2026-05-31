@@ -1,13 +1,16 @@
-from core import SupportTicket
+from core import BookingRequest
 
 
-def format_collected_ticket(ticket: SupportTicket) -> str:
+def format_booking_summary(request: BookingRequest) -> str:
+    """Резюме заявки для показа клиенту перед подтверждением."""
     lines = [
-        f"Имя: {ticket.name or '-'}",
-        f"Контакт: {ticket.contact or '-'}",
-        f"Проблема: {ticket.problem_summary or '-'}",
-        f"Когда возникло: {ticket.occurred_at or '-'}",
-        f"Где: {ticket.location or '-'}",
-        f"Приоритет: {ticket.priority or '-'}",
+        "Проверьте данные записи:",
+        "",
+        f"Имя: {request.name or '-'}",
+        f"Телефон: {request.phone or '-'}",
+        f"Услуга: {request.service or '-'}",
+        f"Дата: {request.preferred_date or '-'}",
+        f"Время: {request.preferred_time or '-'}",
+        f"Комментарий: {request.comment if request.comment is not None else '-'}",
     ]
     return "\n".join(lines)

@@ -1,21 +1,46 @@
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-
-Priority = Literal["срочно", "средне", "низкий приоритет"]
 MessageRole = Literal["user", "assistant"]
 
+# Минимум 10 цифр; для РФ допускаются форматы +7..., 8..., 7...
+_PHONE_DIGITS_RE = re.compile(r"\d")
 
-class SupportTicket(BaseModel):
+
+def normalize_phone(value: str) -> str:
+    """Приводит телефон к виду +7XXXXXXXXXX или оставляет международный формат с +."""
+    compact = re.sub(r"[^\d+]", "", value.strip())
+    digits = re.sub(r"\D", "", compact)
+    if len(digits) == 11 and digits[0] in ("7", "8"):
+        return f"+7{digits[1:]}"
+    if len(digits) == 10:
+        return f"+7{digits}"
+    if compact.startswith("+") and len(digits) >= 10:
+        return f"+{digits}"
+    return compact
+
+
+def is_valid_phone(value: str | None) -> bool:
+    if not value:
+        return False
+    digits = _PHONE_DIGITS_RE.findall(value)
+    return len(digits) >= 10
+
+
+class BookingRequest(BaseModel):
+    """Структурированная заявка на запись на консультацию или процедуру."""
+
     name: str | None = None
-    contact: str | None = None
-    problem_summary: str | None = None
-    occurred_at: str | None = None
-    location: str | None = None
-    priority: Priority | None = None
+    phone: str | None = None
+    service: str | None = None
+    preferred_date: str | None = None
+    preferred_time: str | None = None
+    comment: str | None = None
+    personal_data_consent: bool = False
 
-    @field_validator("name", "contact", "problem_summary", "occurred_at", "location")
+    @field_validator("name", "service", "preferred_date", "preferred_time", "comment")
     @classmethod
     def clean_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -23,22 +48,43 @@ class SupportTicket(BaseModel):
         cleaned = " ".join(value.split()).strip()
         return cleaned or None
 
-    def merge(self, other: "SupportTicket") -> None:
+    @field_validator("phone")
+    @classmethod
+    def clean_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split()).strip()
+        if not cleaned:
+            return None
+        if cleaned.startswith("@"):
+            return None
+        return normalize_phone(cleaned) if is_valid_phone(cleaned) else cleaned
+
+    def merge(self, other: "BookingRequest") -> None:
         for field_name, value in other.model_dump().items():
+            if field_name == "personal_data_consent":
+                if value is True:
+                    self.personal_data_consent = True
+                continue
             if value not in (None, ""):
                 setattr(self, field_name, value)
 
-    def is_complete(self) -> bool:
+    def is_data_complete(self) -> bool:
+        """Все поля записи заполнены (кроме согласия на обработку ПД)."""
         return all(
             [
                 self.name,
-                self.contact,
-                self.problem_summary,
-                self.occurred_at,
-                self.location,
-                self.priority,
+                self.phone and is_valid_phone(self.phone),
+                self.service,
+                self.preferred_date,
+                self.preferred_time,
+                self.comment is not None,
             ]
         )
+
+    def is_complete(self) -> bool:
+        """Готовность к показу резюме и подтверждению."""
+        return self.is_data_complete() and self.personal_data_consent
 
 
 class DialogueMessage(BaseModel):
@@ -56,19 +102,23 @@ class DialogueMessage(BaseModel):
 
 class AssistantTurn(BaseModel):
     reply: str = Field(min_length=1)
-    extracted_ticket: SupportTicket = Field(default_factory=SupportTicket)
+    extracted_request: BookingRequest = Field(default_factory=BookingRequest)
     ready_to_submit: bool = False
 
 
-class SupportSession(BaseModel):
+class BookingSession(BaseModel):
     user_id: int
     chat_id: int
     telegram_username: str | None = None
     telegram_first_name: str | None = None
     started: bool = False
     submitted: bool = False
-    ticket: SupportTicket = Field(default_factory=SupportTicket)
+    request: BookingRequest = Field(default_factory=BookingRequest)
     history: list[DialogueMessage] = Field(default_factory=list)
+    # Бизнес-логика записи: резюме показано, ждём подтверждения клиента
+    confirmation_pending: bool = False
+    # Поле, которое клиент хочет исправить
+    edit_field: str | None = None
 
     def add_user_message(self, text: str) -> None:
         self._append_history("user", text)
@@ -89,8 +139,10 @@ class SupportSession(BaseModel):
     def reset(self) -> None:
         self.started = False
         self.submitted = False
-        self.ticket = SupportTicket()
+        self.request = BookingRequest()
         self.history = []
+        self.confirmation_pending = False
+        self.edit_field = None
 
     def _append_history(self, role: MessageRole, text: str) -> None:
         self.history.append(DialogueMessage(role=role, text=text))

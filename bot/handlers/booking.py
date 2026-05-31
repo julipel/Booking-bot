@@ -4,17 +4,17 @@ from aiogram import F, Router
 from aiogram.filters import Command
 from aiogram.types import Message
 
-from core import SupportSession
-from services import SupportWorkflowService
+from core import BookingSession
+from services import BookingWorkflowService
+from services.assistant.openai_booking_assistant import GREETING
 from services.storage import InMemorySessionRepository
 
 logger = logging.getLogger(__name__)
 router = Router()
 
-START_MESSAGE = "Здравствуйте! Я помогу вам с обращением в техподдержку. Как вас зовут?"
-RESET_MESSAGE = "Диалог сброшен. Начнем заново. Как вас зовут?"
-GENERIC_ERROR_MESSAGE = "Сейчас не удалось обработать обращение. Попробуйте еще раз через пару минут."
-UNSUPPORTED_MESSAGE = "Пожалуйста, опишите проблему текстом, и я помогу оформить заявку."
+RESET_MESSAGE = "Диалог сброшен. " + GREETING
+GENERIC_ERROR_MESSAGE = "Сейчас не удалось обработать заявку. Попробуйте еще раз через пару минут."
+UNSUPPORTED_MESSAGE = "Пожалуйста, опишите данные для записи текстом, и я помогу оформить заявку."
 
 
 @router.message(Command("start"))
@@ -36,11 +36,8 @@ async def handle_start(
     session.reset()
     session.started = True
 
-    if user.username:
-        session.ticket.contact = f"@{user.username}"
-
-    session.add_assistant_message(START_MESSAGE)
-    await message.answer(START_MESSAGE)
+    session.add_assistant_message(GREETING)
+    await message.answer(GREETING)
 
 
 @router.message(Command("reset"))
@@ -61,8 +58,6 @@ async def handle_reset(
         telegram_first_name=user.first_name,
     )
     session.started = True
-    if user.username:
-        session.ticket.contact = f"@{user.username}"
 
     session.add_assistant_message(RESET_MESSAGE)
     await message.answer(RESET_MESSAGE)
@@ -72,14 +67,14 @@ async def handle_reset(
 async def handle_text_message(
     message: Message,
     session_repository: InMemorySessionRepository,
-    workflow: SupportWorkflowService,
+    workflow: BookingWorkflowService,
 ) -> None:
     user = message.from_user
     if user is None or not message.text:
         await message.answer("Не удалось обработать сообщение. Попробуйте еще раз.")
         return
 
-    session: SupportSession = session_repository.get_or_create(
+    session: BookingSession = session_repository.get_or_create(
         user_id=user.id,
         chat_id=message.chat.id,
         telegram_username=user.username,
@@ -90,7 +85,7 @@ async def handle_text_message(
         reply = await workflow.process_message(session, message.text)
         await message.answer(reply)
     except Exception:
-        logger.exception("Failed to process incoming support message")
+        logger.exception("Failed to process incoming booking message")
         await message.answer(GENERIC_ERROR_MESSAGE)
 
 

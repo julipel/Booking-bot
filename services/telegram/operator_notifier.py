@@ -1,6 +1,6 @@
 from aiogram import Bot
 
-from core import Settings, SupportSession
+from core import BookingSession, Settings
 
 
 class OperatorNotifier:
@@ -8,25 +8,22 @@ class OperatorNotifier:
         self._bot = bot
         self._settings = settings
 
-    async def send_ticket(self, session: SupportSession) -> None:
-        ticket = session.ticket
+    async def send_booking(self, session: BookingSession) -> None:
+        request = session.request
         lines = [
-            "=== НОВАЯ ЗАЯВКА В ТП ===",
+            "Новая заявка на запись",
             "",
-            f"Имя: {ticket.name}",
-            f"Контакт: {ticket.contact}",
-            "",
-            "Проблема:",
-            f"{ticket.problem_summary}",
-            "",
-            f"Когда возникло: {ticket.occurred_at}",
-            f"Где: {ticket.location}",
-            "",
-            f"Приоритет: {ticket.priority}",
-            "",
-            f"Telegram user id: {session.user_id}",
-            f"Telegram username: @{session.telegram_username}" if session.telegram_username else "Telegram username: -",
-            "",
-            "=== КОНЕЦ ===",
+            f"Имя: {request.name}",
+            f"Телефон: {request.phone}",
+            f"Услуга: {request.service}",
+            f"Желаемая дата: {request.preferred_date}",
+            f"Желаемое время: {request.preferred_time}",
+            f"Комментарий: {request.comment}",
+            "Источник: Telegram",
+            "Статус: новая заявка",
         ]
+        if session.telegram_username:
+            lines.extend(["", f"Telegram: @{session.telegram_username} (id: {session.user_id})"])
+        else:
+            lines.extend(["", f"Telegram user id: {session.user_id}"])
         await self._bot.send_message(self._settings.operator_chat_id, "\n".join(lines))

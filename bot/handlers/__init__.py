@@ -1,3 +1,3 @@
-from .support import router
+from .booking import router
 
 __all__ = ["router"]

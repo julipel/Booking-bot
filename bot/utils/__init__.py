@@ -1,3 +1,3 @@
-from .formatter import format_collected_ticket
+from .formatter import format_booking_summary
 
-__all__ = ["format_collected_ticket"]
+__all__ = ["format_booking_summary"]
